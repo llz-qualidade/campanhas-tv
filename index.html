@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Campanhas — TV</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #000; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  body.sem-cursor, body.sem-cursor * { cursor: none !important; }
+
+  #palco { position: fixed; inset: 0; overflow: hidden; background: #000; }
+
+  .camada {
+    position: absolute; inset: 0;
+    opacity: 0;
+    transition: opacity .9s ease, transform .9s ease;
+    will-change: opacity, transform;
+  }
+  .camada.ativa { opacity: 1; z-index: 2; }
+
+  /* Transição "slide" (desliza para o lado) */
+  .t-slide .camada { opacity: 1; transform: translateX(100%); }
+  .t-slide .camada.ativa { transform: translateX(0); }
+  .t-slide .camada.saindo { transform: translateX(-100%); }
+  /* Sem transição */
+  .t-nenhuma .camada { transition: none; }
+
+  /* Fundo desfocado: preenche as bordas quando a imagem não tem o formato da tela */
+  .fundo {
+    position: absolute; inset: -120px;
+    background-size: cover; background-position: center;
+    filter: blur(36px) brightness(.45);
+  }
+  .ajuste-cover .fundo { display: none; }
+
+  .frente {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain; object-position: center;
+  }
+  .ajuste-cover .frente { object-fit: cover; }
+
+  .legenda {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 4vh 5vw 5vh;
+    background: linear-gradient(transparent, rgba(0,0,0,.78));
+    display: none;
+  }
+  .com-titulo .legenda.tem-texto { display: block; }
+  .legenda h1 { font-size: clamp(22px, 3.4vw, 96px); font-weight: 700; line-height: 1.1; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+  .legenda p  { font-size: clamp(14px, 1.8vw, 52px); margin-top: .6vh; opacity: .92; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+
+  /* Mensagens (sem campanhas, erro de configuração) */
+  #aviso {
+    position: fixed; inset: 0; z-index: 10;
+    display: none; align-items: center; justify-content: center; text-align: center;
+    padding: 6vw; background: radial-gradient(circle at center, #1b2433, #000);
+  }
+  #aviso.visivel { display: flex; }
+  #aviso h2 { font-size: clamp(22px, 3vw, 80px); font-weight: 600; }
+  #aviso p  { font-size: clamp(14px, 1.5vw, 40px); opacity: .7; margin-top: 1.5vh; }
+
+  /* Dica de tela cheia */
+  #dica {
+    position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%);
+    z-index: 20; padding: 14px 26px; border-radius: 999px;
+    background: rgba(0,0,0,.7); border: 1px solid rgba(255,255,255,.25);
+    font-size: clamp(14px, 1.3vw, 34px);
+    transition: opacity .6s; pointer-events: none;
+  }
+  #dica.oculta { opacity: 0; }
+
+  /* Indicador discreto de falta de conexão */
+  #offline {
+    position: fixed; right: 1.2vw; bottom: 1.2vw; z-index: 30;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #e5484d; box-shadow: 0 0 0 3px rgba(0,0,0,.5);
+    display: none;
+  }
+  #offline.visivel { display: block; }
+</style>
+</head>
+<body>
+  <div id="palco">
+    <div class="camada" id="camadaA"><div class="fundo"></div><img class="frente" alt=""><div class="legenda"><h1></h1><p></p></div></div>
+    <div class="camada" id="camadaB"><div class="fundo"></div><img class="frente" alt=""><div class="legenda"><h1></h1><p></p></div></div>
+  </div>
+  <div id="aviso"><div><h2 id="avisoTitulo">Carregando campanhas…</h2><p id="avisoTexto"></p></div></div>
+  <div id="dica">Clique ou toque na tela para entrar em tela cheia (tecla F)</div>
+  <div id="offline" title="Sem conexão — exibindo a última versão salva"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var CFG = window.APP_CONFIG || {};
+  var palco = document.getElementById("palco");
+  var camadas = [document.getElementById("camadaA"), document.getElementById("camadaB")];
+  var camadaAtual = 0;
+
+  var config = { duracao_padrao: 10, transicao: "fade", ajuste: "contain", mostrar_titulo: false };
+  var slides = [];
+  var atual = null;        // slide exibido agora
+  var timer = null;
+  var sb = null;
+
+  // ---------- utilidades ----------
+  function aviso(titulo, texto) {
+    document.getElementById("avisoTitulo").textContent = titulo;
+    document.getElementById("avisoTexto").textContent = texto || "";
+    document.getElementById("aviso").classList.add("visivel");
+  }
+  function esconderAviso() { document.getElementById("aviso").classList.remove("visivel"); }
+  function setOffline(sim) { document.getElementById("offline").classList.toggle("visivel", !!sim); }
+
+  function salvarCache() {
+    try { localStorage.setItem("tv_cache", JSON.stringify({ slides: slides, config: config })); } catch (e) {}
+  }
+  function lerCache() {
+    try { return JSON.parse(localStorage.getItem("tv_cache") || "null"); } catch (e) { return null; }
+  }
+
+  // Slides que devem aparecer AGORA (ativos e dentro do período)
+  function visiveis() {
+    var agora = Date.now();
+    return slides.filter(function (s) {
+      if (!s.ativo) return false;
+      if (s.inicio && new Date(s.inicio).getTime() > agora) return false;
+      if (s.fim && new Date(s.fim).getTime() <= agora) return false;
+      return true;
+    }).sort(function (a, b) { return a.ordem - b.ordem; });
+  }
+
+  function duracao(s) {
+    var seg = s.duracao_segundos || config.duracao_padrao || 10;
+    return Math.max(3, seg) * 1000;
+  }
+
+  function aplicarEstilo() {
+    palco.classList.toggle("t-slide", config.transicao === "slide");
+    palco.classList.toggle("t-nenhuma", config.transicao === "nenhuma");
+    palco.classList.toggle("ajuste-cover", config.ajuste === "cover");
+    palco.classList.toggle("com-titulo", !!config.mostrar_titulo);
+  }
+
+  function carregarImagem(url) {
+    return new Promise(function (ok, falha) {
+      var img = new Image();
+      img.onload = function () {
+        if (img.decode) img.decode().then(function () { ok(url); }, function () { ok(url); });
+        else ok(url);
+      };
+      img.onerror = function () { falha(new Error("Imagem não carregou: " + url)); };
+      img.src = url;
+    });
+  }
+
+  // ---------- exibição ----------
+  function mostrar(s) {
+    var saindo = camadas[camadaAtual];
+    var entrando = camadas[1 - camadaAtual];
+
+    entrando.querySelector(".fundo").style.backgroundImage = 'url("' + s.imagem_url.replace(/"/g, "%22") + '")';
+    entrando.querySelector(".frente").src = s.imagem_url;
+    entrando.querySelector("h1").textContent = s.titulo || "";
+    entrando.querySelector("p").textContent = s.descricao || "";
+    entrando.querySelector(".legenda").classList.toggle("tem-texto", !!(s.titulo || s.descricao));
+
+    // posiciona a camada que entra sem animação (importante no modo "slide")
+    entrando.style.transition = "none";
+    entrando.classList.remove("saindo", "ativa");
+    void entrando.offsetWidth;
+    entrando.style.transition = "";
+
+    saindo.classList.remove("ativa");
+    saindo.classList.add("saindo");
+    entrando.classList.add("ativa");
+    camadaAtual = 1 - camadaAtual;
+  }
+
+  var geracao = 0;          // evita duas trocas simultâneas
+  function proximo(passo) {
+    clearTimeout(timer);
+    var minha = ++geracao;
+    var lista = visiveis();
+
+    if (!lista.length) {
+      atual = null;
+      camadas.forEach(function (c) { c.classList.remove("ativa", "saindo"); });
+      aviso("Nenhuma campanha no ar no momento", "As novas publicações aparecem aqui automaticamente.");
+      timer = setTimeout(proximo, 15000);
+      return;
+    }
+    esconderAviso();
+
+    var pos = atual ? lista.findIndex(function (s) { return s.id === atual.id; }) : -1;
+    pos = (pos + (passo || 1) + lista.length) % lista.length;
+    if (pos < 0) pos = 0;
+    var s = lista[pos];
+
+    // só uma imagem e ela já está na tela: apenas espera
+    if (lista.length === 1 && atual && atual.id === s.id && atual.imagem_url === s.imagem_url &&
+        atual.titulo === s.titulo && atual.descricao === s.descricao) {
+      atual = s;
+      timer = setTimeout(proximo, duracao(s));
+      return;
+    }
+
+    carregarImagem(s.imagem_url).then(function () {
+      if (minha !== geracao) return;
+      mostrar(s);
+      atual = s;
+      timer = setTimeout(proximo, duracao(s));
+    }).catch(function (e) {
+      if (minha !== geracao) return;
+      console.warn(e);
+      atual = s;                       // pula a imagem com problema
+      timer = setTimeout(proximo, lista.length > 1 ? 500 : 10000);
+    });
+  }
+
+  // ---------- dados ----------
+  function aoReceberDados(novosSlides, novaConfig) {
+    var antes = atual;
+    slides = novosSlides || [];
+    if (novaConfig) config = novaConfig;
+    aplicarEstilo();
+    salvarCache();
+
+    var lista = visiveis();
+    var aindaVale = antes && lista.some(function (s) {
+      return s.id === antes.id && s.imagem_url === antes.imagem_url &&
+             s.titulo === antes.titulo && s.descricao === antes.descricao;
+    });
+    if (!antes || !aindaVale) {
+      // a imagem da tela saiu ou mudou: troca já
+      if (antes && !aindaVale) {
+        var ref = lista.find(function (s) { return s.id === antes.id; });
+        if (ref) { atual = null; proximoParaId(ref.id); return; }
+      }
+      proximo();
+    }
+  }
+
+  function proximoParaId(id) {
+    // mostra novamente o mesmo slide (atualizado), mantendo a posição
+    var lista = visiveis();
+    var i = lista.findIndex(function (s) { return s.id === id; });
+    atual = i > 0 ? lista[i - 1] : null;
+    if (i === 0) atual = lista[lista.length - 1];
+    if (lista.length === 1) atual = null;
+    proximo();
+  }
+
+  function buscarDados() {
+    return Promise.all([
+      sb.from("slides").select("*").order("ordem", { ascending: true }),
+      sb.from("configuracoes").select("*").eq("id", 1).maybeSingle()
+    ]).then(function (r) {
+      if (r[0].error) throw r[0].error;
+      if (r[1].error) throw r[1].error;
+      setOffline(false);
+      aoReceberDados(r[0].data, r[1].data);
+    }).catch(function (e) {
+      console.warn("Falha ao buscar dados:", e);
+      setOffline(true);
+      if (!slides.length) {
+        var c = lerCache();
+        if (c && c.slides) aoReceberDados(c.slides, c.config);
+        else aviso("Sem conexão com o servidor", "Tentando novamente…");
+      }
+    });
+  }
+
+  var recargaPendente = null;
+  function agendarBusca() {
+    clearTimeout(recargaPendente);
+    recargaPendente = setTimeout(buscarDados, 800);
+  }
+
+  // ---------- tela cheia, cursor, tela sempre ligada ----------
+  function alternarTelaCheia() {
+    var el = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+    }
+  }
+  document.addEventListener("click", alternarTelaCheia);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "f" || e.key === "F" || e.key === "Enter") alternarTelaCheia();
+    if (e.key === "ArrowRight") proximo(1);
+    if (e.key === "ArrowLeft") proximo(-1);
+  });
+  setTimeout(function () { document.getElementById("dica").classList.add("oculta"); }, 8000);
+
+  var cursorTimer;
+  function mostrarCursor() {
+    document.body.classList.remove("sem-cursor");
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(function () { document.body.classList.add("sem-cursor"); }, 3000);
+  }
+  document.addEventListener("mousemove", mostrarCursor);
+  mostrarCursor();
+
+  var wakeLock = null;
+  function manterTelaLigada() {
+    if ("wakeLock" in navigator && document.visibilityState === "visible") {
+      navigator.wakeLock.request("screen").then(function (w) { wakeLock = w; }).catch(function () {});
+    }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") { manterTelaLigada(); buscarDados(); }
+  });
+
+  function agendarRecargaDiaria() {
+    var hora = typeof CFG.RECARREGAR_DIARIAMENTE_AS === "number" ? CFG.RECARREGAR_DIARIAMENTE_AS : 4;
+    var agora = new Date();
+    var alvo = new Date(agora);
+    alvo.setHours(hora, 0, 0, 0);
+    if (alvo <= agora) alvo.setDate(alvo.getDate() + 1);
+    setTimeout(function () { location.reload(); }, alvo - agora);
+  }
+
+  // ---------- início ----------
+  function iniciar() {
+    if (!CFG.SUPABASE_URL || CFG.SUPABASE_URL.indexOf("SEU-PROJETO") >= 0 ||
+        !CFG.SUPABASE_KEY || CFG.SUPABASE_KEY.indexOf("COLE_AQUI") >= 0) {
+      aviso("Configuração pendente", "Preencha o arquivo config.js com os dados do Supabase (veja o LEIA-ME).");
+      return;
+    }
+    if (!window.supabase) {
+      aviso("Sem conexão", "Não foi possível carregar a biblioteca. Tentando de novo em 30s…");
+      setTimeout(function () { location.reload(); }, 30000);
+      return;
+    }
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+
+    buscarDados();
+
+    // tempo real: qualquer mudança no painel chega na hora
+    sb.channel("tv-campanhas")
+      .on("postgres_changes", { event: "*", schema: "public", table: "slides" }, agendarBusca)
+      .on("postgres_changes", { event: "*", schema: "public", table: "configuracoes" }, agendarBusca)
+      .subscribe();
+
+    // garantia extra caso o tempo real caia
+    setInterval(buscarDados, Math.max(15, CFG.VERIFICAR_A_CADA_SEGUNDOS || 60) * 1000);
+    window.addEventListener("online", buscarDados);
+
+    manterTelaLigada();
+    agendarRecargaDiaria();
+  }
+
+  iniciar();
+})();
+</script>
+</body>
+</html>

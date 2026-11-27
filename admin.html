@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Painel de Campanhas — TVs</title>
+<style>
+  :root {
+    --fundo: #f4f6fa; --cartao: #fff; --borda: #e2e7ef; --texto: #1c2433; --suave: #627089;
+    --primaria: #1f5eff; --primaria-escura: #1546c4; --perigo: #d93636; --ok: #18a058; --alerta: #d98a00;
+    --raio: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .oculto { display: none !important; }
+
+  header { background: #0f1a2e; color: #fff; padding: 16px 24px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0 auto 0 0; font-weight: 650; }
+  header .btn { background: rgba(255,255,255,.12); color: #fff; border-color: transparent; }
+  header .btn:hover { background: rgba(255,255,255,.22); }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 80px; }
+  section.cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); padding: 20px; margin-bottom: 20px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 14px; font-size: 14px; }
+
+  .btn { border: 1px solid var(--borda); background: #fff; border-radius: 8px; padding: 8px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: #f0f3f8; }
+  .btn.primaria { background: var(--primaria); color: #fff; border-color: var(--primaria); }
+  .btn.primaria:hover { background: var(--primaria-escura); }
+  .btn.perigo { color: var(--perigo); }
+  .btn.perigo:hover { background: #fdeeee; }
+  .btn.icone { padding: 6px 10px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  /* Upload */
+  #zona { border: 2px dashed #b9c5da; border-radius: var(--raio); padding: 34px 16px; text-align: center; cursor: pointer; transition: .15s; background: #fafbfd; }
+  #zona:hover, #zona.arrastando { border-color: var(--primaria); background: #eef3ff; }
+  #zona strong { color: var(--primaria); }
+  #zona .dica { color: var(--suave); font-size: 13px; margin-top: 6px; }
+  #filaUpload { list-style: none; padding: 0; margin: 12px 0 0; }
+  #filaUpload li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 2px; border-bottom: 1px solid var(--borda); font-size: 14px; }
+  #filaUpload .st-ok { color: var(--ok); } #filaUpload .st-erro { color: var(--perigo); }
+
+  /* Lista de imagens */
+  .item { display: grid; grid-template-columns: 28px 200px 1fr auto; gap: 16px; align-items: start; padding: 14px; border: 1px solid var(--borda); border-radius: var(--raio); margin-bottom: 12px; background: #fff; }
+  .item.arrastado { opacity: .4; }
+  .item.alvo { border-color: var(--primaria); box-shadow: 0 0 0 2px #cfdcff; }
+  .alca { cursor: grab; color: #9aa6bb; font-size: 20px; user-select: none; text-align: center; padding-top: 34px; }
+  .miniatura { width: 200px; aspect-ratio: 16/9; background: #111; border-radius: 8px; overflow: hidden; display: block; }
+  .miniatura img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .campos { display: grid; grid-template-columns: minmax(120px, .7fr) 1fr 1fr; gap: 8px 12px; }
+  .campos label { font-size: 12px; color: var(--suave); display: block; margin-bottom: 2px; }
+  .campos .largo { grid-column: 1 / -1; }
+  .campos input, .campos textarea, .config select, .config input { width: 100%; border: 1px solid var(--borda); border-radius: 8px; padding: 7px 9px; background: #fff; }
+  .campos textarea { resize: vertical; min-height: 38px; }
+  .campos input:focus, .campos textarea:focus { outline: 2px solid #cfdcff; border-color: var(--primaria); }
+  .acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .linha-acoes { display: flex; gap: 6px; }
+  .selo { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; text-align: center; }
+  .selo.no-ar { background: #e3f6ec; color: var(--ok); }
+  .selo.agendado { background: #fff4dd; color: var(--alerta); }
+  .selo.expirado, .selo.pausado { background: #eef0f4; color: var(--suave); }
+  .chave-ativo { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  .vazio { text-align: center; color: var(--suave); padding: 30px; }
+
+  .config { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: end; }
+  .config label { font-size: 13px; color: var(--suave); display: block; margin-bottom: 4px; }
+  .config label.chave-ativo { display: flex; margin: 0 0 10px; color: var(--texto); }
+  .config label.chave-ativo input { width: auto; }
+
+  /* Acesso */
+  #telaAcesso { max-width: 460px; margin: 10vh auto; background: #fff; border: 1px solid var(--borda); border-radius: var(--raio); padding: 28px; }
+  #telaAcesso input { width: 100%; border: 1px solid var(--borda); border-radius: 8px; padding: 10px; margin: 12px 0; }
+  #erroAcesso { color: var(--perigo); font-size: 14px; min-height: 20px; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: #1c2433; color: #fff; padding: 10px 18px; border-radius: 10px; opacity: 0; transition: .25s; pointer-events: none; z-index: 99; max-width: 90vw; }
+  #toast.visivel { opacity: 1; transform: translateX(-50%); }
+  #toast.erro { background: var(--perigo); }
+
+  @media (max-width: 760px) {
+    .item { grid-template-columns: 1fr; }
+    .alca { display: none; }
+    .miniatura { width: 100%; }
+    .campos { grid-template-columns: 1fr; }
+    .acoes { flex-direction: row; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ TELA DE ACESSO (aparece só se o link não tiver a chave) ============ -->
+<div id="telaAcesso" class="oculto">
+  <h2>Painel de Campanhas das TVs</h2>
+  <p class="sub">Para entrar, use o <strong>link do painel</strong> compartilhado pelo time. Se preferir, cole o link (ou só a chave) abaixo.</p>
+  <input id="campoChave" placeholder="Cole aqui o link do painel" autocomplete="off">
+  <div id="erroAcesso"></div>
+  <button class="btn primaria" id="btnEntrar">Entrar</button>
+</div>
+
+<!-- ============ PAINEL ============ -->
+<div id="app" class="oculto">
+  <header>
+    <h1>📺 Campanhas das TVs</h1>
+    <a class="btn" id="linkTv" href="index.html" target="_blank" rel="noopener">Abrir página das TVs ↗</a>
+    <button class="btn" id="btnCopiarLink" title="Copia o link deste painel para enviar a alguém do time">Copiar link do painel</button>
+  </header>
+
+  <main>
+    <section class="cartao">
+      <h2>1. Adicionar imagens</h2>
+      <p class="sub">Elas entram no fim da fila e aparecem nas TVs em poucos segundos.</p>
+      <div id="zona" tabindex="0" role="button">
+        <div>📤 <strong>Clique para escolher</strong> ou arraste as imagens para cá</div>
+        <div class="dica">JPG, PNG, WEBP ou GIF · até 10 MB · ideal: horizontal 1920×1080 (16:9)</div>
+      </div>
+      <input type="file" id="arquivo" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+      <ul id="filaUpload"></ul>
+    </section>
+
+    <section class="cartao">
+      <h2>2. Imagens cadastradas <span id="contagem" class="sub"></span></h2>
+      <p class="sub">Arraste pela alça <b>⋮⋮</b> (ou use ↑ ↓) para mudar a ordem. Alterações são salvas automaticamente.</p>
+      <div id="lista"><div class="vazio">Carregando…</div></div>
+    </section>
+
+    <section class="cartao">
+      <h2>3. Configurações da exibição</h2>
+      <p class="sub">Valem para todas as TVs.</p>
+      <div class="config">
+        <div><label for="cfgDuracao">Tempo padrão de cada imagem (segundos)</label><input type="number" id="cfgDuracao" min="3" max="600"></div>
+        <div><label for="cfgTransicao">Transição</label>
+          <select id="cfgTransicao"><option value="fade">Esmaecer (suave)</option><option value="slide">Deslizar</option><option value="nenhuma">Sem transição</option></select></div>
+        <div><label for="cfgAjuste">Enquadramento</label>
+          <select id="cfgAjuste"><option value="contain">Mostrar imagem inteira</option><option value="cover">Preencher a tela (pode cortar bordas)</option></select></div>
+        <div><label class="chave-ativo"><input type="checkbox" id="cfgTitulo"> Mostrar título/descrição sobre a imagem</label></div>
+        <div><button class="btn primaria" id="btnSalvarCfg">Salvar configurações</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var CFG = window.APP_CONFIG || {};
+  var BUCKET = CFG.BUCKET || "campanhas";
+  var MAX_LADO = CFG.MAX_LADO_IMAGEM_PX || 2560;
+  var LIMITE_BYTES = 10 * 1024 * 1024;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var chave = null;
+  var sb = null;
+  var slides = [];
+  var config = null;
+  var renderPendente = false;
+
+  // ---------- utilidades ----------
+  var toastTimer;
+  function toast(msg, erro) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.toggle("erro", !!erro);
+    t.classList.add("visivel");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("visivel"); }, erro ? 5000 : 2200);
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function paraInputData(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  function deInputData(v) { return v ? new Date(v).toISOString() : null; }
+  function mensagemErro(e) {
+    var m = (e && (e.message || e.error_description || e.error)) || String(e);
+    if (/chave de acesso/i.test(m)) return "Chave do painel inválida. Peça o link atualizado ao time.";
+    if (/Failed to fetch|NetworkError/i.test(m)) return "Sem conexão. Verifique a internet e tente de novo.";
+    return m;
+  }
+  function status(s) {
+    var agora = Date.now();
+    if (!s.ativo) return ["pausado", "Pausado"];
+    if (s.inicio && new Date(s.inicio).getTime() > agora) return ["agendado", "Agendado"];
+    if (s.fim && new Date(s.fim).getTime() <= agora) return ["expirado", "Expirado"];
+    return ["no-ar", "No ar"];
+  }
+
+  // ---------- acesso pela chave do link ----------
+  function extrairChave(texto) {
+    if (!texto) return null;
+    var m = String(texto).match(/chave=([A-Za-z0-9]{16,})/);
+    if (m) return m[1];
+    var limpo = String(texto).trim();
+    return /^[A-Za-z0-9]{16,}$/.test(limpo) ? limpo : null;
+  }
+
+  function criarCliente(k) {
+    return window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { "x-admin-key": k } }
+    });
+  }
+
+  function tentarEntrar(k, silencioso) {
+    if (!k) { if (!silencioso) $("erroAcesso").textContent = "Link ou chave não reconhecidos."; mostrarAcesso(); return; }
+    var cliente = criarCliente(k);
+    cliente.rpc("verificar_chave", { p_chave: k }).then(function (r) {
+      if (r.error) throw r.error;
+      if (r.data !== true) {
+        try { localStorage.removeItem("painel_chave"); } catch (e) {}
+        $("erroAcesso").textContent = "Esta chave não é válida (pode ter sido trocada). Peça o link atualizado ao time.";
+        mostrarAcesso();
+        return;
+      }
+      chave = k; sb = cliente;
+      try { localStorage.setItem("painel_chave", k); } catch (e) {}
+      // tira a chave da barra de endereço (fica salva neste navegador)
+      if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+      $("telaAcesso").classList.add("oculto");
+      $("app").classList.remove("oculto");
+      iniciarPainel();
+    }).catch(function (e) {
+      $("erroAcesso").textContent = mensagemErro(e);
+      mostrarAcesso();
+    });
+  }
+  function mostrarAcesso() { $("app").classList.add("oculto"); $("telaAcesso").classList.remove("oculto"); }
+
+  $("btnEntrar").onclick = function () { $("erroAcesso").textContent = ""; tentarEntrar(extrairChave($("campoChave").value)); };
+  $("campoChave").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btnEntrar").click(); });
+
+  $("btnCopiarLink").onclick = function () {
+    var link = location.origin + location.pathname + "#chave=" + chave;
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
+      .then(function () { toast("Link copiado! Envie apenas para pessoas do time."); })
+      .catch(function () { window.prompt("Copie o link abaixo:", link); });
+  };
+
+  // ---------- carregar dados ----------
+  function carregar() {
+    return Promise.all([
+      sb.from("slides").select("*").order("ordem", { ascending: true }),
+      sb.from("configuracoes").select("*").eq("id", 1).maybeSingle()
+    ]).then(function (r) {
+      if (r[0].error) throw r[0].error;
+      if (r[1].error) throw r[1].error;
+      slides = r[0].data || [];
+      config = r[1].data;
+      renderizarComSeguranca();
+      preencherConfig();
+    }).catch(function (e) { toast("Erro ao carregar: " + mensagemErro(e), true); });
+  }
+
+  // não redesenha enquanto alguém está digitando em um campo da lista
+  function renderizarComSeguranca() {
+    var ativo = document.activeElement;
+    if (ativo && $("lista").contains(ativo) && /INPUT|TEXTAREA/.test(ativo.tagName)) { renderPendente = true; return; }
+    renderizar();
+  }
+  $("lista").addEventListener("focusout", function () {
+    setTimeout(function () { if (renderPendente) { renderPendente = false; renderizarComSeguranca(); } }, 300);
+  });
+
+  // ---------- lista ----------
+  function renderizar() {
+    var lista = $("lista");
+    var noAr = slides.filter(function (s) { return status(s)[0] === "no-ar"; }).length;
+    $("contagem").textContent = slides.length ? "· " + slides.length + " no total, " + noAr + " no ar" : "";
+    if (!slides.length) { lista.innerHTML = '<div class="vazio">Nenhuma imagem ainda. Adicione a primeira acima. 👆</div>'; return; }
+
+    lista.innerHTML = slides.map(function (s, i) {
+      var st = status(s);
+      return '<div class="item" draggable="false" data-id="' + s.id + '">' +
+        '<div class="alca" title="Arraste para reordenar">⋮⋮</div>' +
+        '<a class="miniatura" href="' + esc(s.imagem_url) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(s.imagem_url) + '" alt=""></a>' +
+        '<div class="campos">' +
+          '<div class="largo"><label>Título</label><input data-campo="titulo" maxlength="200" value="' + esc(s.titulo) + '" placeholder="Ex.: Campanha Black Friday"></div>' +
+          '<div class="largo"><label>Descrição (opcional)</label><textarea data-campo="descricao" maxlength="1000" rows="1">' + esc(s.descricao) + '</textarea></div>' +
+          '<div><label title="Deixe vazio para usar o tempo padrão">Segundos na tela</label><input data-campo="duracao_segundos" type="number" min="3" max="600" value="' + (s.duracao_segundos || "") + '" placeholder="' + (config ? config.duracao_padrao : 10) + '"></div>' +
+          '<div><label>Exibir de (opcional)</label><input data-campo="inicio" type="datetime-local" value="' + paraInputData(s.inicio) + '"></div>' +
+          '<div><label>Exibir até (opcional)</label><input data-campo="fim" type="datetime-local" value="' + paraInputData(s.fim) + '"></div>' +
+        '</div>' +
+        '<div class="acoes">' +
+          '<span class="selo ' + st[0] + '">' + st[1] + '</span>' +
+          '<label class="chave-ativo"><input type="checkbox" data-campo="ativo"' + (s.ativo ? " checked" : "") + '> Exibir</label>' +
+          '<div class="linha-acoes">' +
+            '<button class="btn icone" data-acao="subir" title="Subir"' + (i === 0 ? " disabled" : "") + '>↑</button>' +
+            '<button class="btn icone" data-acao="descer" title="Descer"' + (i === slides.length - 1 ? " disabled" : "") + '>↓</button>' +
+          '</div>' +
+          '<button class="btn perigo" data-acao="excluir">🗑 Excluir</button>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+  }
+
+  function slidePorElemento(el) {
+    var item = el.closest(".item");
+    if (!item) return null;
+    var id = item.getAttribute("data-id");
+    return slides.find(function (s) { return s.id === id; }) || null;
+  }
+
+  // salvar edição (dispara ao sair do campo / mudar valor)
+  $("lista").addEventListener("change", function (e) {
+    var campo = e.target.getAttribute("data-campo");
+    var s = slidePorElemento(e.target);
+    if (!campo || !s) return;
+    var item = e.target.closest(".item");
+    var val = function (n) { return item.querySelector('[data-campo="' + n + '"]'); };
+
+    var dur = val("duracao_segundos").value ? Math.min(600, Math.max(3, parseInt(val("duracao_segundos").value, 10))) : null;
+    var inicio = deInputData(val("inicio").value);
+    var fim = deInputData(val("fim").value);
+    if (inicio && fim && new Date(fim) <= new Date(inicio)) { toast("A data final precisa ser depois da inicial.", true); return; }
+
+    sb.rpc("admin_atualizar_slide", {
+      p_chave: chave, p_id: s.id,
+      p_titulo: val("titulo").value.trim() || null,
+      p_descricao: val("descricao").value.trim() || null,
+      p_duracao: dur, p_ativo: val("ativo").checked,
+      p_inicio: inicio, p_fim: fim
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      Object.assign(s, r.data);
+      var st = status(s), selo = item.querySelector(".selo");
+      selo.className = "selo " + st[0]; selo.textContent = st[1];
+      toast("Salvo ✓");
+    }).catch(function (e) { toast("Não foi possível salvar: " + mensagemErro(e), true); });
+  });
+
+  // botões subir / descer / excluir
+  $("lista").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-acao]");
+    if (!btn) return;
+    var s = slidePorElemento(btn);
+    if (!s) return;
+    var i = slides.indexOf(s);
+    var acao = btn.getAttribute("data-acao");
+    if (acao === "subir" && i > 0) mover(i, i - 1);
+    if (acao === "descer" && i < slides.length - 1) mover(i, i + 1);
+    if (acao === "excluir") excluir(s);
+  });
+
+  function mover(de, para) {
+    var item = slides.splice(de, 1)[0];
+    slides.splice(para, 0, item);
+    renderizar();
+    salvarOrdem();
+  }
+  function salvarOrdem() {
+    var ids = slides.map(function (s) { return s.id; });
+    sb.rpc("admin_reordenar", { p_chave: chave, p_ids: ids }).then(function (r) {
+      if (r.error) throw r.error;
+      slides.forEach(function (s, i) { s.ordem = i; });
+      toast("Ordem atualizada ✓");
+    }).catch(function (e) { toast("Erro ao reordenar: " + mensagemErro(e), true); carregar(); });
+  }
+
+  function excluir(s) {
+    if (!window.confirm('Excluir "' + (s.titulo || "esta imagem") + '"? Ela sai das TVs imediatamente.')) return;
+    sb.rpc("admin_excluir_slide", { p_chave: chave, p_id: s.id }).then(function (r) {
+      if (r.error) throw r.error;
+      slides = slides.filter(function (x) { return x.id !== s.id; });
+      renderizar();
+      toast("Imagem excluída ✓");
+      // remove o arquivo do armazenamento (se falhar, a imagem já não aparece nas TVs)
+      if (r.data) sb.storage.from(BUCKET).remove([r.data]).then(function () {}, function () {});
+    }).catch(function (e) { toast("Não foi possível excluir: " + mensagemErro(e), true); });
+  }
+
+  // arrastar e soltar para reordenar (pela alça)
+  var arrastandoId = null;
+  $("lista").addEventListener("mousedown", function (e) {
+    var item = e.target.closest(".item");
+    if (item) item.setAttribute("draggable", e.target.classList.contains("alca") ? "true" : "false");
+  });
+  $("lista").addEventListener("dragstart", function (e) {
+    var item = e.target.closest && e.target.closest(".item");
+    if (!item || item.getAttribute("draggable") !== "true") { e.preventDefault(); return; }
+    arrastandoId = item.getAttribute("data-id");
+    item.classList.add("arrastado");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", arrastandoId); } catch (x) {}
+  });
+  $("lista").addEventListener("dragover", function (e) {
+    if (!arrastandoId) return;
+    e.preventDefault();
+    document.querySelectorAll(".item.alvo").forEach(function (el) { el.classList.remove("alvo"); });
+    var alvo = e.target.closest(".item");
+    if (alvo && alvo.getAttribute("data-id") !== arrastandoId) alvo.classList.add("alvo");
+  });
+  $("lista").addEventListener("drop", function (e) {
+    if (!arrastandoId) return;
+    e.preventDefault();
+    var alvo = e.target.closest(".item");
+    var de = slides.findIndex(function (s) { return s.id === arrastandoId; });
+    var para = alvo ? slides.findIndex(function (s) { return s.id === alvo.getAttribute("data-id"); }) : -1;
+    arrastandoId = null;
+    if (de >= 0 && para >= 0 && de !== para) mover(de, para); else renderizar();
+  });
+  $("lista").addEventListener("dragend", function () {
+    arrastandoId = null;
+    document.querySelectorAll(".item.arrastado, .item.alvo").forEach(function (el) { el.classList.remove("arrastado", "alvo"); });
+  });
+
+  // ---------- upload ----------
+  var zona = $("zona");
+  zona.onclick = function () { $("arquivo").click(); };
+  zona.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arquivo").click(); } };
+  $("arquivo").onchange = function () { enviarArquivos(this.files); this.value = ""; };
+  ["dragenter", "dragover"].forEach(function (ev) {
+    zona.addEventListener(ev, function (e) { if (arrastandoId) return; e.preventDefault(); zona.classList.add("arrastando"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    zona.addEventListener(ev, function (e) { e.preventDefault(); zona.classList.remove("arrastando"); });
+  });
+  zona.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) enviarArquivos(e.dataTransfer.files); });
+  // evita que soltar um arquivo fora da área abra a imagem no navegador
+  window.addEventListener("dragover", function (e) { if (!arrastandoId) e.preventDefault(); });
+  window.addEventListener("drop", function (e) { if (!arrastandoId) e.preventDefault(); });
+
+  function canvasParaBlob(canvas, tipo, qualidade) {
+    return new Promise(function (ok) { canvas.toBlob(ok, tipo, qualidade); });
+  }
+  function abrirImagem(file) {
+    if (window.createImageBitmap) return createImageBitmap(file);
+    return new Promise(function (ok, falha) {
+      var img = new Image();
+      img.onload = function () { ok(img); };
+      img.onerror = falha;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  // reduz imagens muito grandes e converte para WEBP (menos espaço, carrega mais rápido nas TVs)
+  function prepararArquivo(file) {
+    if (file.type === "image/gif") return Promise.resolve({ blob: file, ext: "gif", tipo: "image/gif" }); // mantém animação
+    return abrirImagem(file).then(function (img) {
+      var w = img.width, h = img.height;
+      var escala = Math.min(1, MAX_LADO / Math.max(w, h));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(w * escala);
+      canvas.height = Math.round(h * escala);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvasParaBlob(canvas, "image/webp", 0.9).then(function (blob) {
+        if (!blob || blob.type !== "image/webp") {
+          var tipo = file.type === "image/png" ? "image/png" : "image/jpeg";
+          return canvasParaBlob(canvas, tipo, 0.92).then(function (b) {
+            return { blob: b, ext: tipo === "image/png" ? "png" : "jpg", tipo: tipo };
+          });
+        }
+        return { blob: blob, ext: "webp", tipo: "image/webp" };
+      }).then(function (res) {
+        // se não reduziu e o original já é menor, usa o original
+        if (escala === 1 && res.blob.size >= file.size) {
+          var ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
+          if (ext) return { blob: file, ext: ext, tipo: file.type };
+        }
+        return res;
+      });
+    });
+  }
+
+  function enviarArquivos(lista) {
+    var arquivos = Array.prototype.slice.call(lista || []);
+    var fila = $("filaUpload");
+    // um por vez, para manter a ordem escolhida
+    arquivos.reduce(function (p, file) {
+      var li = document.createElement("li");
+      li.innerHTML = "<span>" + esc(file.name) + "</span><span>Preparando…</span>";
+      fila.prepend(li);
+      var st = li.lastChild;
+      return p.then(function () { return enviarUm(file, st); });
+    }, Promise.resolve()).then(function () { if (arquivos.length) carregar(); });
+  }
+
+  function enviarUm(file, st) {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) { st.textContent = "Formato não aceito"; st.className = "st-erro"; return Promise.resolve(); }
+    var caminho;
+    return prepararArquivo(file).then(function (prep) {
+      if (prep.blob.size > LIMITE_BYTES) throw new Error("Arquivo maior que 10 MB");
+      st.textContent = "Enviando…";
+      caminho = "slides/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + prep.ext;
+      return sb.storage.from(BUCKET).upload(caminho, prep.blob, { contentType: prep.tipo, cacheControl: "31536000", upsert: false });
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      var url = sb.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl;
+      var titulo = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+      return sb.rpc("admin_criar_slide", {
+        p_chave: chave, p_titulo: titulo, p_descricao: null,
+        p_imagem_url: url, p_caminho: caminho
+      });
+    }).then(function (r) {
+      if (r.error) {
+        sb.storage.from(BUCKET).remove([caminho]).then(function () {}, function () {});
+        throw r.error;
+      }
+      st.textContent = "No ar ✓"; st.className = "st-ok";
+    }).catch(function (e) {
+      st.textContent = "Erro: " + mensagemErro(e); st.className = "st-erro";
+    });
+  }
+
+  // ---------- configurações ----------
+  function preencherConfig() {
+    if (!config) return;
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest(".config")) return;
+    $("cfgDuracao").value = config.duracao_padrao;
+    $("cfgTransicao").value = config.transicao;
+    $("cfgAjuste").value = config.ajuste;
+    $("cfgTitulo").checked = !!config.mostrar_titulo;
+  }
+  $("btnSalvarCfg").onclick = function () {
+    var dur = parseInt($("cfgDuracao").value, 10);
+    if (!(dur >= 3 && dur <= 600)) { toast("O tempo deve ficar entre 3 e 600 segundos.", true); return; }
+    sb.rpc("admin_salvar_configuracoes", {
+      p_chave: chave, p_duracao: dur,
+      p_transicao: $("cfgTransicao").value, p_ajuste: $("cfgAjuste").value,
+      p_mostrar_titulo: $("cfgTitulo").checked
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      config = r.data;
+      renderizarComSeguranca();
+      toast("Configurações salvas ✓");
+    }).catch(function (e) { toast("Erro ao salvar: " + mensagemErro(e), true); });
+  };
+
+  // ---------- início ----------
+  function iniciarPainel() {
+    carregar();
+    // quando outra pessoa do time mexer, este painel se atualiza sozinho
+    var t;
+    var recarregar = function () { clearTimeout(t); t = setTimeout(carregar, 700); };
+    sb.channel("painel-admin")
+      .on("postgres_changes", { event: "*", schema: "public", table: "slides" }, recarregar)
+      .on("postgres_changes", { event: "*", schema: "public", table: "configuracoes" }, recarregar)
+      .subscribe();
+  }
+
+  (function iniciar() {
+    if (!CFG.SUPABASE_URL || CFG.SUPABASE_URL.indexOf("SEU-PROJETO") >= 0 || !CFG.SUPABASE_KEY || CFG.SUPABASE_KEY.indexOf("COLE_AQUI") >= 0) {
+      $("telaAcesso").classList.remove("oculto");
+      $("telaAcesso").innerHTML = "<h2>Configuração pendente</h2><p class='sub'>Preencha o arquivo <b>config.js</b> com os dados do Supabase (veja o LEIA-ME).</p>";
+      return;
+    }
+    if (!window.supabase) { toast("Sem conexão com a internet.", true); mostrarAcesso(); return; }
+    var k = extrairChave(location.hash);
+    if (!k) { try { k = localStorage.getItem("painel_chave"); } catch (e) {} }
+    if (k) tentarEntrar(k, true); else mostrarAcesso();
+  })();
+})();
+</script>
+</body>
+</html>
